@@ -262,6 +262,24 @@ body.profile-locked>header,body.profile-locked>main{visibility:hidden}
 #profileSync{color:var(--muted);font-size:.73rem}
 #profileBar .btn{font-size:.71rem;padding:6px 10px}
 @media(max-width:600px){#profilePortal{padding:24px}#profileTitle{font-size:1.7rem}#profileBar{align-items:flex-start}.profile-bar-actions{gap:8px}}
+
+/* Les cases conservent les choix de l’élève. Les repères montrent le corrigé. */
+#answerArea .option.reviewed{position:relative;cursor:default}
+#answerArea .option.reviewed input{opacity:1;cursor:default}
+#answerArea .option.expected{border-color:var(--green);background:var(--panel);background:color-mix(in srgb,var(--green) 8%,var(--panel));color:var(--ink)}
+#answerArea .option.expected input{accent-color:var(--green)}
+#answerArea .option.mistake{border-color:var(--red);background:color-mix(in srgb,var(--red) 10%,var(--panel))}
+#answerArea .option.mistake input{accent-color:var(--red)}
+#answerArea .option.expected.mark-answer::before{
+ content:"✓";position:absolute;left:-24px;top:50%;transform:translateY(-50%);
+ width:16px;height:16px;display:grid;place-items:center;border-radius:4px;
+ background:var(--green);color:var(--panel);font:bold 12px/1 system-ui;
+}
+@media(max-width:600px){
+ #answerArea .options.with-markers{margin-left:10px}
+ #answerArea .option.expected.mark-answer::before{left:-22px}
+}
+#feedback.choice-review p:not(.note){color:var(--ink)}
 </style>
 </head>
 <body class="profile-locked">
@@ -934,6 +952,23 @@ function renderQ(){
 function persist(){profileCaptureQuiz()}
 function restore(){profileRestoreQuiz()}
 function fb(html,kind){$("feedback").className="feedback "+kind;$("feedback").innerHTML=html}
+function reviewChoices(q,ok){
+ const area=$("answerArea");
+ area.querySelector(".options").classList.toggle("with-markers",!ok);
+ area.querySelectorAll(".option").forEach((row,i)=>{
+  const input=row.querySelector("input"),expected=q.correct.includes(i);
+  input.disabled=true;
+  row.classList.add("reviewed");
+  row.classList.toggle("expected",expected);
+  row.classList.toggle("mark-answer",expected&&!ok);
+  row.classList.toggle("mistake",input.checked&&!expected);
+  const status=expected?(input.checked?"Bonne réponse cochée":"Bonne réponse oubliée"):(input.checked?"Réponse incorrecte cochée":"Réponse incorrecte");
+  input.setAttribute("aria-label",status+" — "+q.opts[i]);
+  row.title=status;
+ });
+ fb(`<h3>${ok?"Bonne réponse ✓":"Réponse à revoir ✕"}</h3><p>${esc(q.why)}</p>${q.source?`<p class="note">${esc(q.source)}</p>`:""}`,ok?"good":"bad");
+ $("feedback").classList.add("choice-review");
+}
 function grade(){
  const qs=visible(),q=qs[state.index],k=key(q);if(Object.prototype.hasOwnProperty.call(state.graded,k))return;
  let ok=false;
@@ -941,7 +976,7 @@ function grade(){
   const a=(state.responses[k]||[]).slice().sort((x,y)=>x-y),b=q.correct.slice().sort((x,y)=>x-y);
   if(!a.length){fb("<h3>Aucune réponse sélectionnée</h3><p>Choisis au moins une proposition.</p>","bad");return}
   ok=JSON.stringify(a)===JSON.stringify(b);state.graded[k]=ok;if(ok)state.scores[state.subject]=(state.scores[state.subject]||0)+1;
-  fb(`<h3>${ok?"Bonne réponse ✓":"Réponse à revoir ✕"}</h3><p>${esc(q.why)}</p><p><strong>Réponse attendue :</strong> ${q.correct.map(i=>esc(q.opts[i])).join(" · ")}</p>${q.source?`<p class="note">${esc(q.source)}</p>`:""}` ,ok?"good":"bad");
+  reviewChoices(q,ok);
  }else if(q.type==="link"){
   const a=state.responses[k]||{};ok=q.pairs.every((p,i)=>a[i]===p[1]);state.graded[k]=ok;
   fb(`<h3>${ok?"Association correcte ✓":"Association à revoir ✕"}</h3><p>${esc(q.why)}</p><div class="chips">${q.pairs.map(p=>`<span class="chip">${esc(p[0])} → ${esc(p[1])}</span>`).join("")}</div>`,ok?"good":"bad");
@@ -960,7 +995,8 @@ function showPrevious(q,k){
  $("check").disabled=true;
  if(q.type==="written"){showModel();return}
  const ok=state.graded[k]===true;
- let answer=q.correct&&q.opts?q.correct.map(i=>esc(q.opts[i])).join(" ; "):q.type==="link"?q.pairs.map(p=>esc(p.join(" → "))).join("<br>"):q.correct.map(i=>esc(q.items[i])).join(" → ");
+ if(q.type==="qcm"||q.type==="multi")return reviewChoices(q,ok);
+ const answer=q.type==="link"?q.pairs.map(p=>esc(p.join(" → "))).join("<br>"):q.correct.map(i=>esc(q.items[i])).join(" → ");
  fb("<h3>"+(ok?"Bonne réponse ✓":"Réponse à revoir")+"</h3><p>"+esc(q.why)+"</p><p><strong>Réponse attendue :</strong> "+answer+"</p>"+(q.source?`<p class="note">${esc(q.source)}</p>`:""),ok?"good":"bad");
 }
 function showModel(){const q=visible()[state.index];if(q.type!=="written")return;fb(`<h3>Corrigé-type</h3><p>${esc(q.model)}</p><div class="chips">${q.keywords.map(x=>`<span class="chip">${esc(x)}</span>`).join("")}</div>`,"")}
